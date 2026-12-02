@@ -53,12 +53,15 @@ function publish({ decryptArgs, plaintext, stanza }: Capture) {
   };
   const payload = decryptArgs.parsedMsgPayload;
 
+  const msgInfo = payload?.msgInfo;
+
+
   const fullMessage = {
-    contactName: tryGetContactName(user + "@" + server),
+    contactName: msgInfo.pushname ? msgInfo.pushname : tryGetContactName(user + "@" + server),
     fullJid: _serialized,
     result: decodedResult,
     tags: stanza?.content || [],
-    msgInfo: payload?.msgInfo,
+    msgInfo,
     bizInfo: payload?.bizInfo,
   };
 
