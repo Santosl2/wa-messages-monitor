@@ -31,7 +31,7 @@ function waitStanza(msgId: string, timeout = 5000): Promise<any> {
         elapsedTime += checkInterval;
         if (elapsedTime >= timeout) {
           clearInterval(intervalId);
-          reject(new Error(`Timeout waiting for stanza with msgId: ${msgId}`));
+          reject(new Error(`Timeout wfaiting for stanza with msgId: ${msgId}`));
         }
       }
     }, checkInterval);
@@ -52,27 +52,27 @@ export function installDecryptHook(): boolean {
         );
 
         const externalId = args[3]?.msgInfo?.externalId;
-        console.log("[wa-scripts] Decrypted message with externalId:", externalId);
+
         const stanzaTags = externalId ? await waitStanza(externalId) : null;
 
-        const { user, server, _serialized } = args[2] as {
+        const { user, server, _serialized } = args[0].from as {
           user: string;
           server: string;
           _serialized: string;
         };
+
 
         const fullMessage = {
           contactName: tryGetContactName(user + "@" + server),
           fullJid: _serialized,
           result: decodedResult,
           tags: stanzaTags?.content || [],
-          msgInfo: args[3].msgInfo,
-          bizInfo: args[3].bizInfo,
+          msgInfo: args[0].msgInfo,
+          bizInfo: args[0].parsedMsgPayload.bizInfo,
         };
 
         /// message contains buffers that are not serializable, so we remove them before sending the message to the popup
         const withoutBuffers = removeBuffers(fullMessage);
-
         window.postMessage(
           {
             type: "message",
