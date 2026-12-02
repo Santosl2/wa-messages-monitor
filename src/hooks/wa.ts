@@ -54,6 +54,7 @@ export function injectToFunction(
   if (!mod || typeof mod[target.function] !== 'function') return false;
   const orig = mod[target.function].bind(mod);
   mod[target.function] = (...args: any[]) => callback(orig, ...args);
+  console.log(`[wa-scripts] injected into ${target.module}.${target.function}`);
   return true;
 }
 

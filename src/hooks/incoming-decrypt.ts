@@ -16,6 +16,7 @@ import { injectToFunction } from "./wa";
 let installed = false;
 let stanzaInstalled = false;
 
+const MAX_STANZAS = 500;
 const messagesStanzas = new Map<string, any>();
 
 function waitStanza(msgId: string, timeout = 5000): Promise<any> {
@@ -52,7 +53,7 @@ export function installDecryptHook(): boolean {
         );
 
         const firstArgs = args[0];
-        const externalId = firstArgs?.msgInfo?.externalId;
+        const externalId = firstArgs?.parsedMsgPayload?.msgInfo?.externalId;
 
         const stanzaTags = externalId ? await waitStanza(externalId) : null;
 
@@ -100,15 +101,20 @@ export function installStanzaHook(): boolean {
   console.log("[wa-scripts] installing stanza hook");
   if (stanzaInstalled) return true;
   const ok = injectToFunction(
-    { module: "WAWap", function: "decodeStanza" },
+    { module: "WAWap", function: "decodeDecompressedStanza" },
     async (orig, ...args: any[]) => {
       let result = await orig(...args);
       try {
+        if (result.tag !== "message") return result;
+
         const msgId = result?.attrs?.id;
 
         if (msgId) {
           console.log("[wa-scripts] Stanza received with msgId:", msgId);
           messagesStanzas.set(msgId, result);
+          if (messagesStanzas.size > MAX_STANZAS) {
+            messagesStanzas.delete(messagesStanzas.keys().next().value!);
+          }
         }
       } catch (err) {
         console.warn("[wa-scripts] decrypt translate failed", err);
