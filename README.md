@@ -1,6 +1,6 @@
 # WA Web Message Monitor
 
-Extensao para navegador focada em monitoramento de mensagens no WhatsApp Web, com captura de eventos no contexto da pagina, persistencia em storage local e visualizacao em painel lateral com tabela paginada.
+Extensao para navegador focada em monitoramento de mensagens no WhatsApp Web, com captura de eventos no contexto da pagina, persistencia em storage local e visualizacao em painel lateral com lista paginada.
 
 Este projeto foi baseado no repositório:
 https://github.com/purpshell/wa-web-translate
@@ -13,8 +13,45 @@ Principais pontos:
 - Injecao de scripts em https://web.whatsapp.com
 - Persistencia local usando chrome.storage
 - Painel lateral para visualizar historico
-- Tabela com paginacao e controles de navegacao
+- Lista paginada, com detalhes em JSON e botoes de copiar
 - Interface moderna para leitura dos dados
+
+## Como funciona
+
+A extensao apenas observa as mensagens recebidas: o WhatsApp sempre recebe os resultados originais, sem alteracao. O trabalho pesado fica fora do caminho da descriptografia, para não travar o navegador.
+
+```mermaid
+flowchart TD
+    A["decodeDecompressedStanza<br/>guarda a stanza pelo ID"] --> B["decryptEnc<br/>copia os dados para a fila"]
+    B --> C["WhatsApp segue com o resultado original"]
+    B --> D["Fila pending<br/>processada com o navegador ocioso"]
+    D --> E["postMessage para o storage-bridge"]
+    E --> F["chrome.storage<br/>gravacao agrupada"]
+    F --> G["Painel lateral"]
+```
+
+1. **Captura da stanza:** o hook em `WAWap.decodeDecompressedStanza` guarda as stanzas `message` por ID. As tags exibidas no painel vem daqui. O hook precisa ser sincrono, porque o WhatsApp usa o retorno imediatamente.
+2. **Captura da mensagem:** o hook em `WAWebMsgProcessingDecryptEnc.decryptEnc` aguarda a descriptografia, coloca uma copia dos bytes e a stanza na fila `pending` e devolve o resultado original.
+3. **Processamento:** a fila e esvaziada com um unico `requestIdleCallback`. Nessa etapa o protobuf e decodificado, o nome do contato e buscado e os buffers sao trocados por `"Removed Buffer"`. Se o tempo ocioso acabar, o restante fica para a proxima vez.
+4. **Persistencia:** o `storage-bridge` agrupa as mensagens e faz uma gravacao por vez. Isso evita regravar o historico a cada mensagem e impede que gravacoes simultaneas percam dados.
+
+Se a stanza de uma mensagem não for encontrada, a mensagem e registrada com `tags` vazio.
+
+### Limites
+
+| Constante | Arquivo | Valor | Funcao |
+|---|---|---|---|
+| `MAX_STANZAS` | `src/hooks/incoming-decrypt.ts` | 500 | Stanzas mantidas em memoria |
+| `MAX_MESSAGES` | `src/content/storage-bridge.ts` | 500 | Mensagens mantidas no historico |
+| `FLUSH_DELAY_MS` | `src/content/storage-bridge.ts` | 500 | Intervalo, em ms, para agrupar gravacoes |
+
+Ao passar de `MAX_STANZAS` ou `MAX_MESSAGES`, os itens mais antigos sao descartados.
+
+### Cuidados ao alterar os hooks
+
+- Não torne `async` o hook de `decodeDecompressedStanza`.
+- Não coloque esperas ou processamento pesado no hook de `decryptEnc`: isso atrasa a mensagem no WhatsApp.
+- Os modulos usados sao internos do WhatsApp Web e podem mudar entre versoes.
 
 ## Tecnologias
 

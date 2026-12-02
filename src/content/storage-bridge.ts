@@ -45,24 +45,42 @@ function isPageMessagePayload(value: unknown): value is PageMessagePayload {
 
 injectPageBundleIntoMainWorld();
 
-window.addEventListener("message", async (event) => {
-  if (event.source !== window) return;
-  if (!isPageMessagePayload(event.data)) return;
+const MAX_MESSAGES = 500;
+const FLUSH_DELAY_MS = 500;
+
+// Every write stores the whole history, so messages are grouped into one write per flush.
+// Flushes never overlap: concurrent read-then-write would lose messages.
+let queue: PageMessagePayload["data"][] = [];
+let flushScheduled = false;
+
+function scheduleFlush() {
+  if (flushScheduled) return;
+  flushScheduled = true;
+  setTimeout(flush, FLUSH_DELAY_MS);
+}
+
+async function flush() {
+  const batch = queue;
+  queue = [];
 
   try {
     const stored = await chrome.storage.local.get("messages");
-    const current = Array.isArray(stored.messages)
-      ? (stored.messages as Record<string, MessageData>[])
-      : [];
-
-
+    const current = Array.isArray(stored.messages) ? stored.messages : [];
     await chrome.storage.local.set({
-      messages: [
-        event.data.data,
-        ...current,
-      ],
+      messages: [...batch.reverse(), ...current].slice(0, MAX_MESSAGES),
     });
   } catch (err) {
-    console.warn("[storage-bridge] failed to persist message", err);
+    console.warn("[storage-bridge] failed to persist messages", err);
+  } finally {
+    flushScheduled = false;
+    if (queue.length) scheduleFlush();
   }
+}
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window) return;
+  if (!isPageMessagePayload(event.data)) return;
+
+  queue.push(event.data.data);
+  scheduleFlush();
 });
